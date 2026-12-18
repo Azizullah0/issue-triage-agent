@@ -1,49 +1,81 @@
 # Issue Triage Agent
 
-A minimal GitHub issue triage agent that runs from the terminal. Given a repo and an issue number, it reads the issue, searches the same repo for related issues with GitHub's own search API, has an LLM write a short triage comment (one-sentence summary, related issue links, one recommended label from `bug`, `enhancement`, `question`, `documentation`, `duplicate`, `needs-repro`, under 120 words), and posts that comment back to the issue, applying the recommended label. The terminal log is four short steps. Every tool call is a line starting with `TOOL CALL:`, so the run can be followed live and checked on the GitHub issue page.
+A terminal agent that triages one GitHub issue. It reads the issue, finds related issues in the same repository, posts a short comment, and applies one label.
 
-## Setup
+**Live demo:** [Azizullah0/issue-triage-agent#1](https://github.com/Azizullah0/issue-triage-agent/issues/1). The comment and the `bug` label on that issue were posted by this agent.
 
-Requires Python 3.10+ and `requests` (`pip install requests`).
-
-```bash
-export GITHUB_TOKEN=...
-# optional, pick one LLM provider:
-export XAI_API_KEY=...
-# or an OpenAI-compatible endpoint:
-export OPENAI_API_KEY=...
-export OPENAI_BASE_URL=https://api.openai.com/v1
-export LLM_MODEL=gpt-4o-mini
-
-python3 seed_demo.py <owner>/<repo>
-```
-
-Seeds two demo issues; safe to re-run (skips existing titles).
-
-`GITHUB_TOKEN` needs read and write access to issues on the target repo. Write access is also needed to apply or create labels. If no model key is set, or the model call fails, the agent still posts a comment.
-
-## Demo command
+## What it does
 
 ```bash
 python3 agent.py <owner>/<repo> <issue_number>
 ```
 
-## What the terminal shows
+1. **Read the issue.** Title, body, author, and current labels.
+2. **Search the same repository.** Up to three related issues, using GitHub search.
+3. **Write the comment.** A language model returns a comment under 120 words: one-sentence summary, links to the related issues it was given, and one label from `bug`, `enhancement`, `question`, `documentation`, `duplicate`, or `needs-repro`.
+4. **Post it.** The comment is added to the issue and the label is applied.
 
-The log has four steps and exactly three `TOOL CALL:` lines:
-
-1. `TOOL CALL: get_issue` reads the issue and prints the title, author, and labels.
-2. `TOOL CALL: search_related_issues` prints the search keywords, then up to three matches. Each match is a title line and a URL on the next line.
-3. The model writes the comment, which is printed under `Comment:`, followed by `Chosen label:`.
-4. `TOOL CALL: add_comment` posts that comment and prints the comment URL and the applied label.
-
-The run ends with:
+Every tool call is printed as `TOOL CALL:`, so the run can be followed in the terminal and checked on the issue page. The run ends with the issue URL:
 
 ```
 DONE https://github.com/<owner>/<repo>/issues/<number>
 Finished in <seconds>s
 ```
 
-## Fallback behavior
+If no model key is set, or the model call fails, the agent still posts a shorter comment built from the issue and the search results, then finishes.
 
-If the search fails or finds nothing, the model is unavailable, or the label cannot be applied, the agent prints a line starting with `FALLBACK:` and keeps going. A comment is still posted, and the run still ends with `DONE`.
+## Requirements
+
+- Python 3.10 or newer
+- A GitHub token that can read and write issues on the target repository, including creating labels
+
+## Setup
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+Set `GITHUB_TOKEN` in `.env`. To let a model write the comment, set one provider:
+
+```bash
+# xAI Grok
+XAI_API_KEY=...
+LLM_MODEL=grok-4.3
+
+# or any OpenAI-compatible endpoint
+OPENAI_API_KEY=...
+OPENAI_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-4o-mini
+```
+
+Variables already set in the shell are left as they are. `.env` is not committed.
+
+Create two sample issues. Titles that already exist are skipped:
+
+```bash
+python3 seed_demo.py <owner>/<repo>
+```
+
+## Example
+
+```bash
+python3 agent.py Azizullah0/issue-triage-agent 1
+```
+
+## Project layout
+
+| File | Purpose |
+| --- | --- |
+| `agent.py` | Runs the four steps, calls the model, and reads the recommended label |
+| `tools.py` | GitHub tools: read an issue, search related issues, post the comment and label |
+| `prompts.py` | Instructions for the comment: summary, related links, one allowed label, under 120 words |
+| `seed_demo.py` | Creates the two sample issues used in the demo |
+
+## Fallback
+
+If search fails, the model is unavailable, or the label cannot be applied, the agent prints a line starting with `FALLBACK:` and keeps going. A comment is still posted, and the run still ends with `DONE`.
+
+## License
+
+[MIT](LICENSE)
