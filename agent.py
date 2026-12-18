@@ -18,6 +18,20 @@ STOPWORDS = set(
 )
 
 
+def load_env() -> None:
+    """Load KEY=VALUE lines from .env. Does not override variables already set."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if not os.path.exists(path):
+        return
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip())
+
+
 def log(step: str, msg: str) -> None:
     print(f"\n[{step}] {msg}")
 
@@ -103,6 +117,7 @@ def extract_label(text: str) -> str | None:
 def main() -> None:
     if len(sys.argv) != 3 or "/" not in sys.argv[1] or not sys.argv[2].isdigit():
         sys.exit("Usage: python agent.py <owner/repo> <issue_number>")
+    load_env()
     repo, number = sys.argv[1], int(sys.argv[2])
     start = time.time()
     print(f"=== Triage agent: {repo}#{number} ===")
