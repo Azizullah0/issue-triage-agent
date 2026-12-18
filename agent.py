@@ -51,15 +51,15 @@ def call_llm(system: str, user: str) -> str | None:
     """Call an OpenAI-compatible chat API (xAI Grok or OpenAI). Returns None if unavailable."""
     if os.environ.get("XAI_API_KEY"):
         url, key = "https://api.x.ai/v1/chat/completions", os.environ["XAI_API_KEY"]
-        model = os.environ.get("LLM_MODEL", "grok-3-mini")
+        model = os.environ.get("LLM_MODEL", "grok-4.3")
     elif os.environ.get("OPENAI_API_KEY"):
         base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
         url, key = f"{base}/chat/completions", os.environ["OPENAI_API_KEY"]
         model = os.environ.get("LLM_MODEL", "gpt-4o-mini")
     else:
-        print("  -> no XAI_API_KEY / OPENAI_API_KEY set")
+        print("    No model key is set.")
         return None
-    print(f"  -> LLM request to {model}")
+    print(f"    Model: {model}")
     try:
         r = requests.post(
             url,
@@ -74,7 +74,7 @@ def call_llm(system: str, user: str) -> str | None:
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"].strip()
     except Exception as e:
-        print(f"  -> LLM error: {e}")
+        print(f"    Model error: {e}")
         return None
 
 
@@ -120,12 +120,13 @@ def main() -> None:
     load_env()
     repo, number = sys.argv[1], int(sys.argv[2])
     start = time.time()
-    print(f"=== Triage agent: {repo}#{number} ===")
+    print(f"Triage {repo}#{number}")
+    print("-" * 42)
 
-    log("STEP 1", "Read the issue")
+    log("1", "Read the issue")
     issue = get_issue(repo, number)
 
-    log("STEP 2", "Search for related issues")
+    log("2", "Search this repo for related issues")
     query = build_query(issue["title"], issue["body"])
     related: list[dict] = []
     try:
@@ -133,11 +134,11 @@ def main() -> None:
             raise ValueError("empty search query")
         related = [m for m in search_related_issues(repo, query) if m["number"] != number]
     except Exception as e:
-        print(f"  -> search error: {e}")
+        print(f"    Search error: {e}")
     if not related:
         print("FALLBACK: no related issues found")
 
-    log("STEP 3", "Ask the LLM for a triage comment")
+    log("3", "Write the triage comment")
     related_text = (
         "\n".join(f"- #{m['number']} {m['title']} {m['url']}" for m in related)
         or "No related issues found."
@@ -157,14 +158,17 @@ def main() -> None:
         print("FALLBACK: LLM unavailable, using template comment")
         comment = template_comment(issue, related, query)
     label = extract_label(comment)
-    print("  -> draft comment:\n" + "\n".join("     | " + line for line in comment.splitlines()))
-    print(f"  -> recommended label: {label}")
+    print("    Comment:")
+    for line in comment.splitlines():
+        print(f"      {line}" if line else "")
+    print(f"    Chosen label: {label or 'none'}")
 
-    log("STEP 4+5", "Post the comment and apply the label")
+    log("4", "Post the comment and apply the label")
     add_comment(repo, number, comment, label=label)
 
-    log("STEP 6", f"DONE in {time.time() - start:.1f}s")
+    print("-" * 42)
     print(f"DONE {issue['url']}")
+    print(f"Finished in {time.time() - start:.1f}s")
 
 
 if __name__ == "__main__":

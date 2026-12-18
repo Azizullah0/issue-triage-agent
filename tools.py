@@ -24,7 +24,7 @@ def get_issue(repo: str, number: int) -> dict:
 
     Returns a dict with title, body, labels, author and url.
     """
-    print(f"TOOL CALL: get_issue({repo!r}, {number})")
+    print(f"TOOL CALL: get_issue({repo}, {number})")
     r = requests.get(f"{API}/repos/{repo}/issues/{number}", headers=_headers(), timeout=TIMEOUT)
     r.raise_for_status()
     data = r.json()
@@ -35,7 +35,10 @@ def get_issue(repo: str, number: int) -> dict:
         "author": data["user"]["login"],
         "url": data["html_url"],
     }
-    print(f"  -> title: {issue['title']!r} by @{issue['author']} labels={issue['labels']}")
+    labels = ", ".join(issue["labels"]) or "none"
+    print(f"    Title:  {issue['title']}")
+    print(f"    Author: @{issue['author']}")
+    print(f"    Labels: {labels}")
     return issue
 
 
@@ -44,7 +47,9 @@ def search_related_issues(repo: str, query: str) -> list[dict]:
 
     Returns up to 3 matches, each with number, title and url.
     """
-    print(f"TOOL CALL: search_related_issues({repo!r}, {query!r})")
+    keywords = ", ".join(query.split(" OR ")) if query else "none"
+    print(f"TOOL CALL: search_related_issues({repo})")
+    print(f"    Keywords: {keywords}")
     r = requests.get(
         f"{API}/search/issues",
         headers=_headers(),
@@ -56,8 +61,11 @@ def search_related_issues(repo: str, query: str) -> list[dict]:
         {"number": item["number"], "title": item["title"], "url": item["html_url"]}
         for item in r.json().get("items", [])[:3]
     ]
+    if not matches:
+        print("    Matches: none")
     for m in matches:
-        print(f"  -> #{m['number']} {m['title']} ({m['url']})")
+        print(f"    #{m['number']} {m['title']}")
+        print(f"       {m['url']}")
     return matches
 
 
@@ -67,7 +75,8 @@ def add_comment(repo: str, number: int, body: str, label: str | None = None) -> 
     If label is given, also apply it via POST /repos/{repo}/issues/{number}/labels.
     Returns a dict with the comment url and the applied labels (or None).
     """
-    print(f"TOOL CALL: add_comment({repo!r}, {number}, label={label!r})")
+    print(f"TOOL CALL: add_comment({repo}, {number})")
+    print(f"    Label: {label or 'none'}")
     r = requests.post(
         f"{API}/repos/{repo}/issues/{number}/comments",
         headers=_headers(),
@@ -76,14 +85,14 @@ def add_comment(repo: str, number: int, body: str, label: str | None = None) -> 
     )
     r.raise_for_status()
     result = {"comment_url": r.json()["html_url"], "labels": None}
-    print(f"  -> comment posted: {result['comment_url']}")
+    print(f"    Comment: {result['comment_url']}")
 
     if label:
         try:
             result["labels"] = _apply_label(repo, number, label)
-            print(f"  -> label applied: {label}")
+            print(f"    Applied: {label}")
         except Exception as e:
-            print(f"  -> label error: {e}")
+            print(f"    Label error: {e}")
             print(f"FALLBACK: label not applied ({label})")
     return result
 
@@ -93,7 +102,7 @@ def _apply_label(repo: str, number: int, label: str) -> list[str]:
     url = f"{API}/repos/{repo}/issues/{number}/labels"
     lr = requests.post(url, headers=_headers(), json={"labels": [label]}, timeout=TIMEOUT)
     if lr.status_code == 422:
-        print(f"  -> label {label!r} missing on repo, creating it")
+        print(f"    Label {label!r} is missing. Creating it, then retrying once.")
         cr = requests.post(
             f"{API}/repos/{repo}/labels",
             headers=_headers(),
